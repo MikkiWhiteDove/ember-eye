@@ -150,8 +150,9 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
     // MARK: мышь
 
     /// Клик считается кликом по столу, если под курсором нет обычного окна, Dock или строки меню.
-    /// Журнал кликов: ~/Library/Logs/EmberEye.log
+    /// Журнал кликов: ~/Library/Logs/EmberEye.log — только при `defaults write com.mikhailbelov.embereye debugLog -bool true`
     func log(_ line: String) {
+        guard debugRun || defaults.bool(forKey: "debugLog") else { return }
         let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/EmberEye.log")
         let text = "\(Date()) \(line)\n"
         if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(text.data(using: .utf8)!); try? h.close() }
