@@ -41,21 +41,23 @@
   vec2 pattern(int s, vec2 v, float t){
     float rho = length(v)/R, a = atan(v.y, v.x);
     float ink = 0.0, glow = 0.0;
-    if (s == 0) {                 // Тлеющий: кольцо и до трёх искр с хвостами
+    if (s == 0) {                 // Тлеющий: до трёх горящих искр, каждая на своей орбите, со светящимся хвостом
       float on = clamp(uEmbers, 0.0, 1.0);
-      ink = on * smoothstep(0.03, 0.01, abs(rho - 0.62));
       for (int i = 0; i < 3; i++) {
         float k = clamp(uEmbers - float(i), 0.0, 1.0);
         if (k <= 0.0) continue;
-        float th = (t*0.6 + uSpin)*on + float(i)*TAU/3.0 + (1.0 - k)*1.5;
-        vec2 d = rot(t*1.8 + float(i)) * (v - polar(th, 0.62*R));
-        float r = 0.26*R*k;
-        float ast = pow(abs(d.x)/r, 0.72) + pow(abs(d.y)/r, 0.72) - 1.0;       // плотная четырёхлучевая искра
-        ink = max(ink, k*smoothstep(0.12, -0.12, ast));
-        glow = max(glow, k*smoothstep(0.38*r, 0.0, length(d)));                 // горячая сердцевина
-        float da = mod(a - th, TAU);                                            // хвост позади искры
-        ink = max(ink, 0.7*k*smoothstep(0.045, 0.0, abs(rho - 0.62))*smoothstep(TAU - 1.1, TAU, da));
+        float orb = 0.42 + 0.18*float(i);                                       // свой радиус орбиты
+        float dirn = (i == 1) ? -1.0 : 1.0;                                     // средняя летит навстречу
+        float th = dirn*(t*(0.5 + 0.25*float(i)) + uSpin)*on + float(i)*2.3 + (1.0 - k)*2.0;
+        vec2 d = rot(t*2.2*dirn) * (v - polar(th, orb*R));
+        float r = 0.2*R*k;
+        float ast = pow(abs(d.x)/r, 0.72) + pow(abs(d.y)/r, 0.72) - 1.0;       // четырёхлучевая искра
+        glow = max(glow, k*smoothstep(0.15, -0.2, ast));                        // искра горит, а не темнеет
+        float da = mod(dirn*(th - a), TAU);                                     // светящийся хвост позади
+        glow = max(glow, 0.55*k*smoothstep(0.035, 0.0, abs(rho - orb))*smoothstep(1.4, 0.0, da));
+        ink = max(ink, 0.35*k*smoothstep(0.05*R, 0.0, abs(length(d) - 0.45*r)));  // тёмный ореол вокруг искры
       }
+      glow = max(glow, 0.12*on*smoothstep(0.6, 0.2, rho));                      // радужка теплеет изнутри
     } else if (s == 1) {          // Клинки: семь спиральных лезвий с горящей кромкой
       float sp = sin(7.0*(a - t*0.9 - uSpin) + 8.0*log(max(rho, 0.05)));
       float zone = smoothstep(0.26, 0.38, rho) * smoothstep(1.0, 0.86, rho);

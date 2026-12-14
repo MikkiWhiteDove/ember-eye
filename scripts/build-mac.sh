@@ -1,5 +1,6 @@
 #!/bin/zsh
 # Сборка универсального Ember Eye.app (Apple Silicon + Intel) без Xcode-проекта.
+# Иконка берётся из assets/AppIcon.icns (перерисовать: swift scripts/make-icon.swift assets/icon-1024.png + iconutil).
 set -euo pipefail
 cd "${0:A:h}/.."
 
@@ -14,6 +15,7 @@ lipo -create build/EmberEye-arm64 build/EmberEye-x86_64 -output "$APP/Contents/M
 rm build/EmberEye-arm64 build/EmberEye-x86_64
 
 cp -R web "$APP/Contents/Resources/web"
+cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -22,6 +24,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>Ember Eye</string>
   <key>CFBundleIdentifier</key><string>com.mikhailbelov.embereye</string>
   <key>CFBundleExecutable</key><string>EmberEye</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1</string>
   <key>CFBundleVersion</key><string>1</string>
