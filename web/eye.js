@@ -393,10 +393,11 @@
   let clickTimer = null;
   function click(x, y, count) {
     const q = toQ(x, y);
-    if (!hitsEye(q)) { ripple(q); return; }
-    if (count >= 2) { clearTimeout(clickTimer); clickTimer = null; burst(); return; }
+    if (!hitsEye(q)) { ripple(q); return 'мимо глаза'; }
+    if (count >= 2) { clearTimeout(clickTimer); clickTimer = null; burst(); return 'двойной'; }
     clearTimeout(clickTimer);
     clickTimer = setTimeout(() => { clickTimer = null; advance(); }, 260);
+    return 'глаз' + (S.paused ? ' (пауза)' : '');
   }
   function lookAt(q) {
     const d = Math.hypot(q[0], q[1]) || 1;

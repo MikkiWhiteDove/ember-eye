@@ -107,7 +107,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
             runSnapshotScript(dir: CommandLine.arguments[i + 1])
         }
 
-        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] e in self?.handleClick(e) }
+        let mon = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] e in self?.handleClick(e) }
+        log("старт: монитор кликов \(mon == nil ? "НЕ создан" : "создан"), экранов \(NSScreen.screens.count)")
 
         // Курсор: 30 раз в секунду, только если сдвинулся и мы не на паузе.
         Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.sendPointer() }
@@ -149,6 +150,15 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
     // MARK: мышь
 
     /// Клик считается кликом по столу, если под курсором нет обычного окна, Dock или строки меню.
+    /// Журнал кликов: ~/Library/Logs/EmberEye.log
+    func log(_ line: String) {
+        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/EmberEye.log")
+        let text = "\(Date()) \(line)\n"
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(text.data(using: .utf8)!); try? h.close() }
+        else { try? text.write(to: url, atomically: true, encoding: .utf8) }
+    }
+    var lastHit = ""
+
     func isDesktopClick(_ p: NSPoint) -> Bool {
         guard let mainH = NSScreen.screens.first?.frame.height,
               let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]
@@ -162,17 +172,27 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
             let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
             guard r.contains(cg) else { continue }
             if (w[kCGWindowAlpha as String] as? Double ?? 1) < 0.05 { continue }
+            // В режиме «Показать рабочий стол» Dock кладёт поверх всего экрана невидимое окно,
+            // чтобы ловить клик для возврата окон. Это всё ещё клик по столу.
+            let owner = w[kCGWindowOwnerName as String] as? String ?? ""
+            if owner == "Dock", NSScreen.screens.contains(where: { abs($0.frame.width - r.width) < 2 && abs($0.frame.height - r.height) < 2 }) { continue }
+            lastHit = "\(w[kCGWindowOwnerName as String] ?? "?") layer=\(layer) bounds=\(r) name=\(w[kCGWindowName as String] ?? "")"
             return layer < 0                             // слой иконок рабочего стола — отрицательный
         }
         return true
     }
 
     func handleClick(_ e: NSEvent) {
-        guard !userPaused else { return }
+        guard !userPaused else { log("click: на паузе"); return }
         let p = NSEvent.mouseLocation
-        guard isDesktopClick(p), let eye = eyes.first(where: { NSMouseInRect(p, $0.screen.frame, false) }) else { return }
+        lastHit = "ничего"
+        let desk = isDesktopClick(p)
+        log("click p=\(p) count=\(e.clickCount) desktop=\(desk) top=\(lastHit)")
+        guard desk, let eye = eyes.first(where: { NSMouseInRect(p, $0.screen.frame, false) }) else { return }
         let l = eye.local(p)
-        eye.js("EE.click(\(l.x),\(l.y),\(e.clickCount))")
+        eye.web.evaluateJavaScript("EE.click(\(l.x),\(l.y),\(e.clickCount))") { [weak self] r, err in
+            self?.log("  → js=\(r ?? "nil") err=\(err?.localizedDescription ?? "-") ready=\(eye.ready)")
+        }
     }
 
     func sendPointer() {
