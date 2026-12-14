@@ -87,6 +87,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
         set { defaults.set(newValue, forKey: "sound") }
     }
     var userPaused = false
+    var debugRun = false          // режим --snapshot: не ставить на паузу, даже если стол закрыт
 
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -101,6 +102,10 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
                                                           object: nil, queue: .main) { [weak self] _ in self?.updatePause(forceOff: true) }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.screensDidWakeNotification,
                                                           object: nil, queue: .main) { [weak self] _ in self?.updatePause() }
+
+        if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
+            runSnapshotScript(dir: CommandLine.arguments[i + 1])
+        }
 
         NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] e in self?.handleClick(e) }
 
@@ -130,7 +135,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
     func updatePause(forceOff: Bool = false) {
         for e in eyes {
             let visible = e.window.occlusionState.contains(.visible)
-            let paused = userPaused || forceOff || !visible
+            let paused = !debugRun && (userPaused || forceOff || !visible)
             e.js("EE.setPaused(\(paused))")
         }
     }
@@ -187,6 +192,49 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
         refreshMenu()
         // остальные экраны — молча за основным
         for eye in eyes where eye.web !== m.webView { eye.js("EE.setStage(\(s), true)") }
+    }
+
+    // MARK: отладка — снимки окна без разрешения на запись экрана
+
+    /// Прогоняет клики по глазу и сохраняет кадры в dir. Запуск: EmberEye --snapshot /path
+    func runSnapshotScript(dir: String) {
+        debugRun = true
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let steps: [(Double, String?, String?)] = [
+            (2.0, "EE.restart()", nil), (3.5, nil, "0-start"),
+            (4.0, "EE.click(W/2,H/2,1)", nil), (5.4, "EE.click(W/2,H/2,1)", nil), (6.8, "EE.click(W/2,H/2,1)", nil),
+            (8.6, nil, "1-embers"),
+            (9.0, "EE.click(W/2,H/2,1)", nil), (9.6, nil, "2-slam"), (11.0, nil, "3-blades"),
+            (11.5, "EE.click(W/2,H/2,1)", nil), (13.5, nil, "4-star"),
+            (14.0, "EE.click(W/2,H/2,2)", nil), (15.0, nil, "5-burst"),
+            (17.0, "EE.click(W/2,H/2,1)", nil), (20.0, nil, "6-eclipse"),
+            (20.5, "EE.audioState()", "audio"),
+        ]
+        for (at, code, shot) in steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) { [weak self] in
+                guard let eye = self?.eyes.first else { return }
+                if let code {
+                    let js = "(()=>{const W=innerWidth,H=innerHeight;return \(code)})()"
+                    eye.web.evaluateJavaScript(js) { r, err in
+                        if shot == "audio" {
+                            let line = "audio=\(r ?? "nil") err=\(err?.localizedDescription ?? "-")\n"
+                            try? line.write(toFile: dir + "/log.txt", atomically: true, encoding: .utf8)
+                        }
+                    }
+                } else if let shot {
+                    // WebGL-холст отдаёт кадр сам: системный снимок окна видит его пустым
+                    eye.web.evaluateJavaScript("[EE.paused(), EE.capture()]") { r, _ in
+                        guard let arr = r as? [Any], let url = arr.last as? String,
+                              let comma = url.firstIndex(of: ","),
+                              let data = Data(base64Encoded: String(url[url.index(after: comma)...])) else { return }
+                        try? data.write(to: URL(fileURLWithPath: dir + "/\(shot).jpg"))
+                        let note = "\(shot) paused=\(arr.first ?? "?")\n"
+                        if let h = FileHandle(forWritingAtPath: dir + "/shots.txt") { h.seekToEndOfFile(); h.write(note.data(using: .utf8)!); h.closeFile() }
+                        else { try? note.write(toFile: dir + "/shots.txt", atomically: true, encoding: .utf8) }
+                    }
+                }
+            }
+        }
     }
 
     // MARK: меню
