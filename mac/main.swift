@@ -172,10 +172,10 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
             let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
             guard r.contains(cg) else { continue }
             if (w[kCGWindowAlpha as String] as? Double ?? 1) < 0.05 { continue }
-            // В режиме «Показать рабочий стол» Dock кладёт поверх всего экрана невидимое окно,
-            // чтобы ловить клик для возврата окон. Это всё ещё клик по столу.
+            // «Показать рабочий стол» (Dock) и «Нажатие на обои» (WindowManager) кладут поверх всего экрана
+            // невидимое окно, чтобы поймать клик для возврата окон. Это всё ещё клик по столу.
             let owner = w[kCGWindowOwnerName as String] as? String ?? ""
-            if owner == "Dock", NSScreen.screens.contains(where: { abs($0.frame.width - r.width) < 2 && abs($0.frame.height - r.height) < 2 }) { continue }
+            if owner == "Dock" || owner == "WindowManager", NSScreen.screens.contains(where: { abs($0.frame.width - r.width) < 2 && abs($0.frame.height - r.height) < 2 }) { continue }
             lastHit = "\(w[kCGWindowOwnerName as String] ?? "?") layer=\(layer) bounds=\(r) name=\(w[kCGWindowName as String] ?? "")"
             return layer < 0                             // слой иконок рабочего стола — отрицательный
         }
